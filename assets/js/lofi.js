@@ -246,7 +246,20 @@
   /* ---------- persistent voices ---------- */
   function makeSub(o, t) {
     var s = osc("sine", 55, t, t + 36000), g = gain(0); s.connect(g); g.connect(o.duck); o.nodes.push(s);
-    return { set: function (tt, m, lvl) { s.frequency.setTargetAtTime(F(o, m), tt, 0.01); g.gain.setTargetAtTime(lvl * BAL.bass, tt, 0.3); } };
+    // tc: how slowly the level moves (default 0.3 s); the epilogue's tides use 1-2.5 s
+    return { set: function (tt, m, lvl, tc) { s.frequency.setTargetAtTime(F(o, m), tt, 0.01); g.gain.setTargetAtTime(lvl * BAL.bass, tt, tc || 0.3); } };
+  }
+  // one chord held for a whole song: two saws per note, each note in its own seat on the pad bus, never retriggered
+  // (a retriggered pad dips or bumps at every hand-over). Two saws at +-7 cents wobbled least of the voicings tried
+  // (three narrower saws and triangles both beat deeper). Its pitch is set once, so fade it out before the tuning moves.
+  function makeHold(o, t, notes, vol, spread) {
+    var dest = inlet(o, "padIn", 1400), n = notes.length, each = vol / Math.sqrt(n), faders = [];
+    notes.forEach(function (m, i) {
+      var g = gain(0.0001);
+      [-7, 7].forEach(function (dt) { var s = osc("sawtooth", F(o, m), t, t + 36000, dt); s.connect(g); o.nodes.push(s); });
+      g.connect(seat(o, dest, n === 1 ? 0 : (i / (n - 1) * 2 - 1) * spread)); faders.push(g);
+    });
+    return { level: function (tt, v, tc) { faders.forEach(function (g) { g.gain.setTargetAtTime(Math.max(0.0001, v * each), tt, tc || 1); }); } };
   }
   function makeLead(o, t, kind, panV) {
     var spec = { saw: [["sawtooth", 1, -7], ["square", 0.5, 6]], grit: [["sawtooth", 1, -9], ["sawtooth", 1, 9]], glass: [["triangle", 1, 0], ["sine", 2, 0]], pulse: [["square", 1, 0], ["square", 1.0, 8]] }[kind];
@@ -1282,43 +1295,41 @@
   };
 
   /* ---------- 5 · the epilogue ----------
-   * The original epilogue's melody (EC.mel) over its chords (EC.chords, G D/F# Em C Am G/B C D): the piano, the cello,
-   * the strings, the piano low and at half speed in the grief, strings and piano together, then brass and strings,
-   * and home to G. */
-  var ECL = 128, ECLO = 66, ECM = flat(EC.mel);
+   * A tide, after Overmono's "Welcome to Leonida" (GTA VI; soundtrack-lab/reports/ref-gta6-welcome-to-leonida.md and
+   * brief-gta6-welcome-to-leonida-tide.md). Taken from it: one dark chord held the whole way (Em7, which is also G6:
+   * the minor/major pair is the sadness and the hope at once), a mono sub that rises and falls under it in long tides,
+   * walking its own roots (EC.chords' bass: G F# E C A B C D) while the chord stands still, no drums, a closed top,
+   * and a mix that gets warmer and darker, not brighter, as each tide comes in (the pad filter closes with it).
+   * The melody is still the epilogue's own (EC.mel): the piano in the clear, the cello under the first tide, the piano
+   * low as it ebbs, the strings and then brass and strings in the long tide, the piano as the light goes, home to G. */
+  var ECL = 128, ECLO = 66, ECM = flat(EC.mel), EPI_HOLD = [52, 55, 59, 62];   // E G B D
   var P5 = form([
-    ["remember", 8, { voice: ["piano"], cello: 0.04, str: 0.025, bed: 0.02, bin: 0.02, sub: 0.04, lh: 0.3, padCut: 1200 }],
-    ["what remains", 8, { voice: ["cello"], cello: 0.045, str: 0.03, arpeggio: 0.2, bin: 0.015, sub: 0.05, padCut: 1400 }],
-    ["the weight lifts", 8, { voice: ["strings"], cello: 0.05, str: 0.035, arpeggio: 0.25, pulse: 0.4, pulseCut: 900, sub: 0.06, padCut: 1800 }],
-    ["grief", 8, { voice: ["piano low"], half: 1, cello: 0.05, str: 0.03, sub: 0.05, lh: 0.25, padCut: 1300 }],
-    ["the weight lifts", 8, { voice: ["strings", "piano"], cello: 0.055, str: 0.04, arpeggio: 0.25, pulse: 0.5, pulseCut: 1200, sub: 0.07, padCut: 2100 }],
-    ["last light", 8, { voice: ["brass", "strings"], cello: 0.055, str: 0.045, arpeggio: 0.3, pulse: 0.55, pulseCut: 1400, sub: 0.08, padCut: 2400 }]
+    ["first light", 4, { padCut: 1500 }],
+    ["remember", 8, { voice: ["piano"], padCut: 1500 }],
+    ["the tide", 8, { voice: ["cello"], sub: 0.09, tc: 2.5, padCut: 1000 }],
+    ["what remains", 8, { voice: ["piano low"], tc: 1.2, padCut: 1500 }],
+    ["the long tide", 16, function (k) { return { voice: k < 8 ? ["strings"] : ["brass", "strings"], sub: 0.11, tc: 2.5, padCut: 900 }; }],
+    ["last light", 2, { voice: ["piano"], tc: 2, padCut: 1500 }]
   ]);
   var SONG_EPI = {
-    flat_golden: [7.2, 5.6, 5.8, 6.3, 4.0, 4.6, 6.2, 6.5, 0.3, -0.3, 0.4, 1.0, 0.0, 0.2, 0.4, 1.4, 0.2, -0.5, -0.2, -0.4, -1.4, -0.5, -0.4, -0.0, 4.0, 4.3, 3.9, 4.8, 5.0, 5.2, 4.8, 5.6, -1.0, -1.9, -1.4, -1.7, -2.5, -1.6, -1.3, -0.5, -2.1, -2.8, -2.7, -2.6, -3.1, -2.8, -2.7, -2.8],   // per-bar level (dB), written by soundtrack-lab/flatten.py
-    flat_knight: [6.5, 6.2, 6.6, 7.1, 5.7, 5.1, 7.7, 7.1, 1.4, 0.3, 1.2, 1.6, 0.4, -0.2, 1.6, 0.9, -0.9, -1.4, -0.5, 0.2, -1.0, -1.6, -0.9, -0.6, 4.1, 5.7, 5.1, 5.6, 5.8, 5.6, 6.4, 7.2, -0.5, -1.9, -1.3, -1.0, -2.4, -2.4, -0.8, -1.1, -2.8, -3.4, -3.3, -3.3, -3.9, -3.7, -2.7, -2.7],   // per-bar level (dB), written by soundtrack-lab/flatten.py
-    flat_phthalo: [6.5, 5.5, 6.1, 5.4, 5.1, 5.2, 6.6, 6.3, 0.7, 0.0, 0.4, 0.4, -0.0, -0.3, 1.3, 1.0, 0.0, -1.0, -0.6, -1.0, -1.3, -0.8, 0.0, -0.3, 4.2, 4.4, 4.8, 4.1, 5.5, 5.3, 6.4, 6.3, -0.9, -2.2, -1.7, -2.3, -2.3, -2.0, -1.1, -1.5, -2.7, -3.3, -2.9, -3.6, -3.3, -3.2, -2.6, -2.7],   // per-bar level (dB), written by soundtrack-lab/flatten.py
-    mood: "the epilogue · one melody, many voices, 432 Hz, home to G", bpm: 60, bars: P5.bars, ref: 432, v2: true, duckDepth: 0.6, sec: P5,
-    trim: { "phthalo": 8.4, "knight": 8.2, "golden": 7.3 },
-    lift_golden: { "remember": 0.0, "what remains": 0.0, "the weight lifts": 0.0, "grief": 0.0, "last light": 0.0 },
-    lift_knight: { "remember": 0.0, "what remains": 0.0, "the weight lifts": 0.0, "grief": 0.0, "last light": 0.0 },
-    lift_phthalo: { "remember": 0.0, "what remains": 0.0, "the weight lifts": 0.0, "grief": 0.0, "last light": 0.0 },
-    ramp: 1, tone: { sub: -1.5, punch: 1, pres: 3 },
-    init: function (o, t) { o.sub = makeSub(o, t); o.bin = makeBinaural(o, t, 108, 2.5, 0.02); },
+    flat_golden: [10.2, 4.3, 3.1, 3.0, 2.4, 2.3, 2.4, 2.3, 2.2, 2.4, 2.4, 2.3, -0.6, -1.2, -0.6, -1.1, -1.5, -0.7, -1.2, -1.2, 2.1, 2.5, 2.5, 2.5, 2.3, 2.4, 2.5, 2.4, -0.4, -0.9, 0.1, -0.7, -0.5, -0.1, -0.7, -0.4, -1.0, -1.5, -1.4, -1.6, -1.7, -0.8, -1.6, -1.3, 1.5, 2.1],   // per-bar level (dB), written by soundtrack-lab/flatten.py
+    flat_knight: [9.4, 3.8, 3.0, 2.7, 2.1, 2.0, 2.1, 1.9, 2.0, 1.9, 1.8, 2.1, -0.9, -1.1, -0.7, -1.3, -0.9, -1.0, -1.0, -1.3, 2.2, 2.3, 2.3, 2.4, 2.5, 2.2, 2.3, 2.2, -0.9, -0.8, 0.1, -0.5, -0.1, -0.7, -0.2, -0.2, -2.2, -2.9, -1.9, -2.6, -2.2, -3.0, -2.5, -2.6, 1.4, 1.9],   // per-bar level (dB), written by soundtrack-lab/flatten.py
+    flat_phthalo: [10.8, 4.8, 3.5, 3.4, 2.6, 2.6, 2.7, 2.8, 2.7, 2.5, 2.4, 2.7, -0.5, -0.9, -0.1, -0.7, -1.1, -0.6, -0.9, -1.0, 2.4, 2.9, 3.2, 2.8, 2.7, 2.8, 2.7, 2.7, -0.4, -0.2, -0.2, -0.4, -0.5, 0.1, -0.5, -0.3, -1.2, -1.4, -0.9, -1.4, -1.6, -0.9, -1.6, -1.3, 1.9, 2.6],   // per-bar level (dB), written by soundtrack-lab/flatten.py
+    mood: "the epilogue · one held chord, a tide under it, 432 Hz, home to G", bpm: 60, bars: P5.bars, ref: 432, v2: true, duckDepth: 0.6, sec: P5,
+    trim: { "phthalo": 8.5, "knight": 8.6, "golden": 8.4 },
+    lift_golden: { "first light": 0.0, "remember": 0.0, "the tide": 0.0, "what remains": 0.0, "the long tide": 0.0, "last light": 0.0 },
+    lift_knight: { "first light": 0.0, "remember": 0.0, "the tide": 0.0, "what remains": 0.0, "the long tide": 0.0, "last light": 0.0 },
+    lift_phthalo: { "first light": 0.0, "remember": 0.0, "the tide": 0.0, "what remains": 0.0, "the long tide": 0.0, "last light": 0.0 },
+    ramp: 1, tone: { sub: 0, punch: 0, pres: 0 },
+    init: function (o, t) { o.sub = makeSub(o, t); o.hold = makeHold(o, t, EPI_HOLD, 0.05, 0.8); },
     play: function (o, t, st, bar) {
-      var sec = P5(bar), six = o.six, e = EC.chords[motifBar(sec, ECL)], r = e[0] - 12, tri = triad(r + 12, e[1]), bass = e[2];
+      var sec = P5(bar), root = EC.chords[motifBar(sec, ECL)][2] - 12;
+      if (root < 28) root += 12;   // keep the sub between E1 and D2 (41-73 Hz)
       if (st === 0) {
-        o.bin.level(t, sec.bin || 0.0001);
-        o.sub.set(t, bass - 12, sec.sub || 0.0001);
-        sweep(o, "padF", sec.padCut, t, 2);
-        if (sec.pulse) sweep(o, "arpF", sec.pulseCut, t, 1.5);
-        sm(o, t, tri.concat([r + 24]), six * 16, sec.str, { a: 1.6, r: 2.2 });
-        if (sec.bed && bar % 2 === 0) sm(o, t, tri, six * 32, sec.bed, { a: bar ? six * 8 : six * 3, r: 2.5, w: 0.4, wave: "triangle" });
-        sm(o, t, [bass], six * 16, sec.cello, { a: 1.2, r: 1.5, w: 0 });
-        keys(o, t, bass + 12, sec.lh || 0.4, 3.6);
+        if (bar === 0) o.hold.level(t, 1, 3);   // the chord swells in once and then never moves
+        o.sub.set(t, root, sec.sub || 0.0001, sec.tc || 1);
+        sweep(o, "padF", sec.padCut / (o.P.synth ? o.bright : 1), t, 2);   // Golden too: the top stays closed in every palette
       }
-      if (sec.arpeggio && (st === 6 || st === 10)) keys(o, t, st === 6 ? r + 19 : tri[1] + 12, sec.arpeggio, 3);
-      if (sec.pulse && st % 2 === 0) parp(o, t, [tri[0], tri[1], tri[2], tri[0] + 12][E5.arp[st / 2]], sec.pulse, six * 1.6, st % 4 ? 0.5 : -0.5);
       singAll(o, t, sec, ECM, st, ECL, ECLO);
     }
   };
@@ -1384,8 +1395,8 @@
     if (k === 0 && st % 4 === 2) hh(o, t, 0.22 * fade, false, st % 8 === 2 ? -0.4 : 0.4);
   };
   SONG_EPI.outroBars = 2; SONG_EPI.home = [43, 55, 59, 62, 67];   // G major
-  SONG_EPI.outro = function (o, t, st, k) {   // a last glint of light over a held G chord
-    if (st === 0 && k === 0) { o.bin.level(t, 0.0001); o.sub.set(t, 31, 0.05); sm(o, t, [55, 59, 62, 67], o.six * 30, 0.04, { a: 0.6, r: 3 }); }
+  SONG_EPI.outro = function (o, t, st, k) {   // the held chord gives way to G; a last glint of light over it
+    if (st === 0 && k === 0) { o.hold.level(t, 0.0001, 1.2); o.sub.set(t, 31, 0.05, 2); sm(o, t, [55, 59, 62, 67], o.six * 30, 0.04, { a: 1.6, r: 3 }); }
     if (k === 0 && (st === 0 || st === 4 || st === 8)) keys(o, t, [79, 83, 86][st / 4], 0.3, 3.5);
   };
   EPI_CUT.outroBars = 2; EPI_CUT.home = [43, 55, 59, 62, 67];   // G major

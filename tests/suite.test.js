@@ -35,7 +35,7 @@
       expect(L().catalog()[0].songs[5].bpm).toBe("60–172");
     });
     it("makes every song its motif, passed between voices, three to four minutes long", function () {
-      var want = [["boot", "pulse", "theme", "break", "drive", "decay"], ["dark room", "it hunts", "hide", "found", "black"], ["3 AM", "memory", "the truth", "becoming", "after"], ["login", "exploit", "stalemate", "root", "logout"], ["remember", "grief", "last light"]];
+      var want = [["boot", "pulse", "theme", "break", "drive", "decay"], ["dark room", "it hunts", "hide", "found", "black"], ["3 AM", "memory", "the truth", "becoming", "after"], ["login", "exploit", "stalemate", "root", "logout"], ["remember", "the tide", "last light"]];
       want.forEach(function (ids, si) { var got = L().layout("phthalo", si).bars.map(function (b) { return b.id; }); ids.forEach(function (id) { expect(got.indexOf(id) >= 0).toBe(true); }); });
       L().catalog().forEach(function (th) { th.songs.slice(0, 5).forEach(function (x) { expect(x.secs >= 180 && x.secs <= 240).toBe(true); }); });
     });
