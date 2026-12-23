@@ -124,6 +124,7 @@
   // text cut off without an ellipsis (labels, tabs, track titles, names)
   const clipped = [...root.querySelectorAll("*")].filter((el) => {
     if (el === document.documentElement || el === document.body || !el.firstChild || !visible(el) || !textNodes(el).length) return false;
+    if (el.closest('[aria-hidden="true"]')) return false;   // decoration (e.g. the seasonal snow layer) is meant to be cropped
     const s = getComputedStyle(el);
     if (s.webkitLineClamp && s.webkitLineClamp !== "none") return false;   // line-clamp draws its own "…"
     const hidesX = /hidden|clip/.test(s.overflowX) && el.scrollWidth > el.clientWidth + 1 && s.textOverflow !== "ellipsis";
