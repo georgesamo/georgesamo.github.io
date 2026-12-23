@@ -83,7 +83,7 @@
 }
 
 :root {
-  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  --mono: "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, Consolas, monospace;
   --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --ka: "Noto Sans Georgian", var(--sans);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);

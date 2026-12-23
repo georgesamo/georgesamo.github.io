@@ -170,16 +170,25 @@
       '<div class="lb__tabs lb__tabs--sub" role="group" aria-label="' + GAMES[v.game] + ' period">' + Object.keys(PERIODS).filter(function (p) { return p !== "daily" || DAILY[v.game]; }).map(function (p) {
         return '<button type="button" aria-pressed="' + (p === v.period) + '" data-lb-period="' + p + '">' + PERIODS[p] + "</button>";
       }).join("") + "</div></div>" +
-      '<div class="lb__body" data-lb-body><p class="muted">loading…</p></div>' +
+      '<div class="lb__body" data-lb-body><p class="muted lb__loading">loading…</p></div>' +
       (user() ? "" : '<p class="lb__note muted">Sign in to put your name on the board. Your email is never shown; set a nickname in your account.</p>');
   }
+  // the real backend is configured but auth.js hasn't made its client yet: wait for its samuka:auth
+  // instead of drawing the local demo board, which then got swapped for the real one (a jump + fake names)
+  function pending() { var a = A(); return !!(a && a.enabled && !a.mock() && !a.client()); }
   async function load(pn) {
     if (!pn) return loadAll();
     if (!DAILY[pn.view.game] && pn.view.period === "daily") pn.view.period = "all";
+    var view = pn.view.game + "|" + pn.view.period, old = pn.el.querySelector("[data-lb-body]");
+    // reloading the same board (sign-in, auth ready): keep its rows up until the new ones land, not "loading…"
+    var keep = pn.shown === view && old ? old.innerHTML : null;
     renderPanel(pn);
+    pn.shown = view;
     var body = pn.el.querySelector("[data-lb-body]");
-    try { body.innerHTML = rowsHtml(await fetchBoard(pn.view.game, pn.view.period, pn.limit)); }
-    catch (err) { body.innerHTML = '<p class="muted">Leaderboard is offline right now.</p>'; console.warn("[scores]", err.message || err); }
+    if (keep) body.innerHTML = keep;
+    if (pending()) return;
+    try { var rows = await fetchBoard(pn.view.game, pn.view.period, pn.limit); if (pn.shown === view) body.innerHTML = rowsHtml(rows); }
+    catch (err) { if (pn.shown === view) body.innerHTML = '<p class="muted">Leaderboard is offline right now.</p>'; console.warn("[scores]", err.message || err); }
   }
   function loadAll() { panels.forEach(function (pn) { load(pn); }); }
   function panelOf(el) { var root = el.closest("[data-leaderboard]"); return panels.filter(function (p) { return p.el === root; })[0]; }

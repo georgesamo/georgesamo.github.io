@@ -245,6 +245,12 @@
 :root[data-theme="light"] .lb__role--nino { border-color: #6a45e0; color: #6a45e0; }
 .lb__you { border-color: var(--accent); color: var(--accent); }
 .lb__empty, .lb__note { margin: 6px 0 0; font: 12.5px var(--mono); }
+/* hold the space the board will need, so the page below doesn't jump as it fills (CLS on /leaderboards/):
+ * "loading…" (and "No scores yet") as tall as two rows (40px each + 4px gap), what most boards show today,
+ * and an empty board (before scores.js runs) as tall as a board showing that */
+.boards .lb:empty { min-height: 257px; }
+@media (max-width: 600px) { .boards .lb:empty { min-height: 274px; } }
+.lb__loading, .boards .lb__empty { min-height: 84px; margin: 0; }
 .lb-mini { margin-top: 12px; text-align: left; }
 .lb-mini:empty { display: none; }
 .lb-mini__title { margin: 0 0 6px; font: 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
