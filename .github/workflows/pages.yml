@@ -232,4 +232,6 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v5
         with:
-          timeout: 1800000   # 30 min: when GitHub is slow, Pages can sit in "syncing files" past the 10 min default
+          # the most deploy-pages will wait (10 min): it caps anything longer with a warning on every run.
+          # If Pages is stuck in "syncing files" past that, re-run the deploy job.
+          timeout: 600000
